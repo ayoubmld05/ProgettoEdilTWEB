@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { RuoloUtente, Cantiere, RegistroOre } from './types';
 import Navbar from './components/Navbar';
 import DashboardStats from './components/DashboardStats';
@@ -8,7 +7,7 @@ import OreForm from './components/OreForm';
 import CantiereList from './components/CantiereList';
 import BarraFiltri from './components/BarraFiltri';
 import StoricoOreRecenti from './components/StoricoOreRecenti';
-
+import { useState, useEffect } from 'react';
 function App() {
   const [ruolo, setRuolo] = useState<RuoloUtente>('CEO');
   //funzione per il controllo del cantiere per il cambio stato
@@ -23,10 +22,7 @@ function App() {
     return c;
   }
   // --- STATI PRINCIPALI (I Dati) ---
-  const [cantieri, setCantieri] = useState<Cantiere[]>([
-    { id: 1, nome: 'Residenze Parco Dora', indirizzo: 'Corso Umbria 42, Torino', stato: 'IN_CORSO', budgetOre: 500 },
-    { id: 2, nome: 'Consolidamento Ponte Po', indirizzo: 'Lungopo Diaz 10, Torino', stato: 'IN_RITARDO', budgetOre: 300 },
-  ]);
+  const [cantieri, setCantieri] = useState<Cantiere[]>([]);
 
   const [oreLavorate, setOreLavorate] = useState<RegistroOre[]>([
     { id: 101, cantiereId: 1, operaio: 'Luca Bianchi (Muratore)', ore: 40, data: '2026-11-18' },
@@ -35,11 +31,25 @@ function App() {
   // --- STATI DI RICERCA E FILTRO ---
   const [testoRicerca, setTestoRicerca] = useState('');
   const [filtroStato, setFiltroStato] = useState('TUTTI');
-
-  // --- FUNZIONI DI MODIFICA DEI DATI ---
+  //--- FUNZIONI OPERATIVE (CRUD) ---
   const aggiungiCantiere = (nome: string, indirizzo: string, budgetOre: number) => {
-    const nuovoCantiere: Cantiere = { id: Date.now(), nome, indirizzo, stato: 'IN_CORSO', budgetOre };
-    setCantieri([...cantieri, nuovoCantiere]);
+    // Prepariamo il "pacco" da spedire (senza ID, ci pensa il database!)
+    const nuovoCantiere = { nome, indirizzo, stato: 'IN_CORSO', budgetOre };
+
+    fetch("http://localhost:8080/api/cantieri", {
+      method: "POST", // Stiamo INVIANDO dati
+      headers: {
+        "Content-Type": "application/json", // Diciamo a Spring che gli mandiamo un JSON
+      },
+      body: JSON.stringify(nuovoCantiere), // Trasformiamo l'oggetto JS in testo JSON
+    })
+      .then((response) => response.json())
+      .then((cantiereSalvatoDalDb) => {
+        // Il server ci risponde con il cantiere salvato (che ora ha un VERO ID numerico)
+        // Lo aggiungiamo alla lista di React per farlo apparire a schermo
+        setCantieri([...cantieri, cantiereSalvatoDalDb]);
+      })
+      .catch((errore) => console.error("Errore nel salvataggio:", errore));
   };
 
   const aggiungiOre = (cantiereId: number, operaio: string, ore: number, data: string) => {
@@ -61,7 +71,15 @@ function App() {
     });
   
   };
-
+  // --- CARICAMENTO DATI DAL BACKEND ---
+  useEffect(() => {
+    fetch("http://localhost:8080/api/cantieri")
+      .then((response) => response.json())
+      .then((dati) => {
+        setCantieri(dati); // Mettiamo i dati veri nello stato di React
+      })
+      .catch((errore) => console.error("Errore di connessione:", errore));
+  }, []); // L'array vuoto [] significa: "Fallo solo una volta all'avvio dell'app"
   // --- DERIVAZIONE DEI DATI: Filtriamo i cantieri prima di passarli alla lista ---
   const cantieriFiltrati = cantieri.filter((cantiere) => {
     const nomeSoddisfaRicerca = cantiere.nome.toLowerCase().includes(testoRicerca.toLowerCase());
