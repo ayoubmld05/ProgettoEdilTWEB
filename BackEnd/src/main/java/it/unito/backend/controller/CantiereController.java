@@ -1,7 +1,9 @@
 package it.unito.backend.controller;
 
 import it.unito.backend.model.Cantiere;
+import it.unito.backend.model.RegistroOre;
 import it.unito.backend.service.CantiereService;
+import it.unito.backend.service.RegistroOreService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -12,6 +14,7 @@ import java.util.Optional;
 public class CantiereController {
 
     private final CantiereService service;
+
 
     public CantiereController(CantiereService service) {
         this.service = service;
@@ -59,6 +62,7 @@ public class CantiereController {
     public ResponseEntity<Void> eliminaCantiere(@PathVariable Long id) {
         boolean eliminato = service.eliminaCantiere(id);
         if (eliminato) {
+
             return ResponseEntity.noContent().build(); // Risponde 204 (Eliminato con successo)
         }
         return ResponseEntity.notFound().build(); // Risponde 404!

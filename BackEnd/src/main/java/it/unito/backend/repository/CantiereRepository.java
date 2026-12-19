@@ -9,4 +9,6 @@ import java.util.List;
 public interface CantiereRepository extends JpaRepository<Cantiere, Long> {
     // Magia Spring Data JPA: traduce automaticamente in "SELECT * FROM cantiere WHERE stato = ?"
     List<Cantiere> findByStato(String stato);
+
+    Cantiere findByNome(String nome);
 }

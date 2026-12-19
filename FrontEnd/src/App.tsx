@@ -53,8 +53,22 @@ function App() {
   };
 
   const aggiungiOre = (cantiereId: number, operaio: string, ore: number, data: string) => {
-    const nuovoRegistro: RegistroOre = { id: Date.now(), cantiereId, operaio, ore, data };
-    setOreLavorate([...oreLavorate, nuovoRegistro]);
+
+    const lavoro={cantiereId,operaio,ore,data};
+    fetch('http://localhost:8080/api/registroOre',{
+      method: "POST", // Stiamo INVIANDO dati
+      headers: {
+        "Content-Type": "application/json", // Diciamo a Spring che gli mandiamo un JSON
+      },
+      body: JSON.stringify(lavoro), // Trasformiamo l'oggetto JS in testo JSON
+    })
+        .then((response)=>response.json())
+        .then((registroSalvatoDB)=>{
+          setOreLavorate([...oreLavorate, registroSalvatoDB]);
+        })
+
+        .catch((errore) => console.error("Errore nel salvataggio:", errore))
+
   };
 
   const eliminaCantiere = (id: number) => {
@@ -103,6 +117,17 @@ function App() {
       })
       .catch((errore) => console.error("Errore di connessione:", errore));
   }, []); // L'array vuoto [] significa: "Fallo solo una volta all'avvio dell'app"
+
+  useEffect(() => {
+    fetch("http://localhost:8080/api/registroOre")
+        .then((response) => response.json())
+        .then((dati) => {
+          setOreLavorate(dati); // Mettiamo i dati veri nello stato di React
+        })
+        .catch((errore) => console.error("Errore di connessione:", errore));
+  }, []);
+
+
   // --- DERIVAZIONE DEI DATI: Filtriamo i cantieri prima di passarli alla lista ---
   const cantieriFiltrati = cantieri.filter((cantiere) => {
     const nomeSoddisfaRicerca = cantiere.nome.toLowerCase().includes(testoRicerca.toLowerCase());

@@ -2,6 +2,7 @@ package it.unito.backend.service;
 
 import it.unito.backend.model.Cantiere;
 import it.unito.backend.repository.CantiereRepository;
+import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +32,9 @@ public class CantiereService {
         return repository.save(nuovoCantiere);
     }
 
+    public Cantiere recuperaPerNome(String nome){
+        return repository.findByNome(nome);
+    }
     public Optional<Cantiere> aggiornaStato(Long id, String nuovoStato) {
         Optional<Cantiere> cantiereTrovato = repository.findById(id);
         if (cantiereTrovato.isPresent()) {
@@ -47,5 +51,12 @@ public class CantiereService {
             return true;
         }
         return false;
+    }
+
+
+    @PostConstruct
+    public void init(){
+        this.repository.save(new Cantiere("OFA","Dipartimento di informatica",
+                "da fare",1000));
     }
 }
