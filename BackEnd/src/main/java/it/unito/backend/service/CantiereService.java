@@ -1,8 +1,10 @@
 package it.unito.backend.service;
+
 import it.unito.backend.model.Cantiere;
 import it.unito.backend.repository.CantiereRepository;
 import org.springframework.stereotype.Service;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class CantiereService {
@@ -16,10 +18,34 @@ public class CantiereService {
     public List<Cantiere> recuperaTutti() {
         return repository.findAll();
     }
-    // Metodo per salvare un nuovo cantiere
+
+    public List<Cantiere> recuperaPerStato(String stato) {
+        return repository.findByStato(stato);
+    }
+
+    public Optional<Cantiere> trovaPerId(Long id) {
+        return repository.findById(id);
+    }
+
     public Cantiere salvaCantiere(Cantiere nuovoCantiere) {
-        // Il cuoco passa il cantiere al magazziniere che lo salva nel database
-        // .save() è un altro comando magico regalato dal Repository!
         return repository.save(nuovoCantiere);
+    }
+
+    public Optional<Cantiere> aggiornaStato(Long id, String nuovoStato) {
+        Optional<Cantiere> cantiereTrovato = repository.findById(id);
+        if (cantiereTrovato.isPresent()) {
+            Cantiere c = cantiereTrovato.get();
+            c.setStato(nuovoStato);
+            return Optional.of(repository.save(c));
+        }
+        return Optional.empty();
+    }
+
+    public boolean eliminaCantiere(Long id) {
+        if (repository.existsById(id)) {
+            repository.deleteById(id);
+            return true;
+        }
+        return false;
     }
 }

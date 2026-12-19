@@ -58,18 +58,41 @@ function App() {
   };
 
   const eliminaCantiere = (id: number) => {
-    setCantieri((attuali) => attuali.filter((c) => c.id !== id));
-    setOreLavorate((attuali) => attuali.filter((o) => o.cantiereId !== id));
+    fetch(`http://localhost:8080/api/cantieri/${id}`, {
+      method: "DELETE",
+    })
+      .then((response) => {
+        if (response.status === 404) {
+          alert("Errore 404: Cantiere non trovato sul server!");
+          return;
+        }
+        if (response.ok) {
+          setCantieri((attuali) => attuali.filter((c) => c.id !== id));
+          setOreLavorate((attuali) => attuali.filter((o) => o.cantiereId !== id));
+        }
+      })
+      .catch((errore) => console.error("Errore durante l'eliminazione:", errore));
   };
 
-  const cambiaStato = function(id: number, nuovoStato: "IN_CORSO" | "IN_RITARDO" | "COMPLETATO") {
-  
-    setCantieri((attuali) => {
-      // "attuali" è la scatola. Il map tira fuori un cantiere "c" alla volta, 
-      // e lo manda alla tua funzione esterna assieme all'ID e al nuovoStato.
-      return attuali.map((c) => modificaSingoloCantiere(id, nuovoStato, c));
-    });
-  
+  const cambiaStato = (id: number, nuovoStato: 'IN_CORSO' | 'IN_RITARDO' | 'COMPLETATO') => {
+    fetch(`http://localhost:8080/api/cantieri/${id}/stato?stato=${nuovoStato}`, {
+      method: "PUT",
+    })
+      .then((response) => {
+        if (response.status === 404) {
+          alert("Errore 404: Cantiere non trovato sul server!");
+          return null;
+        }
+        return response.json();
+      })
+      .then((cantiereAggiornato) => {
+        if (cantiereAggiornato) {
+          setCantieri((attuali) =>
+            attuali.map((c) => (c.id === id ? cantiereAggiornato : c))
+          );
+        }
+      })
+      .catch((errore) => console.error("Errore nel cambio stato:", errore));
   };
   // --- CARICAMENTO DATI DAL BACKEND ---
   useEffect(() => {
