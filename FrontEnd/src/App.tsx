@@ -149,7 +149,7 @@ function App() {
             
             {/* 1. Moduli operativi in base al ruolo */}
             {ruolo === 'CEO' && <CantiereForm onAggiungiCantiere={aggiungiCantiere} />} ()
-            {ruolo === 'OPERAIO' && <OreForm cantieri={cantieri} onAggiungiOre={aggiungiOre} />}
+            {ruolo === 'OPERAIO' && <OreForm cantieri={cantieri} onAggiungiOre={aggiungiOre} oreLavorate={oreLavorate} />}
             {ruolo === 'CAPO_CANTIERE' && (
               <div className="alert alert-info shadow-sm mb-4">
                 🦺 <strong>Pannello Capo Cantiere:</strong> Usa i controlli a destra per gestire l'avanzamento lavori.

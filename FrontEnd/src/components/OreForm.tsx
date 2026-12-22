@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import type { Cantiere } from '../types';
+import type {Cantiere, RegistroOre} from '../types';
 
 type OreFormProps = {
   cantieri: Cantiere[];
   onAggiungiOre: (cantiereId: number, operaio: string, ore: number, data: string) => void;
+  oreLavorate: RegistroOre[];
 };
 
-export default function OreForm({ cantieri, onAggiungiOre }: OreFormProps) {
+export default function OreForm({ cantieri, onAggiungiOre, oreLavorate }: OreFormProps) {
   const [cantiereId, setCantiereId] = useState<number>(0);
   const [operaio, setOperaio] = useState('');
   const [ore, setOre] = useState('8');
@@ -32,6 +33,23 @@ export default function OreForm({ cantieri, onAggiungiOre }: OreFormProps) {
     const oreNumeriche = Number(ore);
     if (isNaN(oreNumeriche) || oreNumeriche <= 0 || oreNumeriche > 24) {
       setErrore('Inserisci un numero di ore valido (tra 1 e 24).');
+      return;
+    }
+    //idScelto corrisponde all'id del DB, non alla posizione dell'indice in cantieri, dobbiamo trovare l'oggetto preciso
+    const cantiereScelto = cantieri.find((c) => c.id === idScelto);
+
+    const oreConsumate = oreLavorate
+        //prendo i registri delle ore per uno specifico cantiere
+        .filter((record) => record.cantiereId === idScelto)
+        //sommo tutte le ore di quel cantiere
+        .reduce((somma, record) => somma + record.ore, 0);
+
+    if (!cantiereScelto) {
+      setErrore('Cantiere selezionato non trovato.');
+      return;
+    }
+    if(oreNumeriche+oreConsumate>cantiereScelto.budgetOre){
+      setErrore("Budget ore finito per questo cantiere");
       return;
     }
 
