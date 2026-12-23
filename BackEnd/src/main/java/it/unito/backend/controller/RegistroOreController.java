@@ -25,7 +25,7 @@ public class RegistroOreController {
     public List<RegistroOre> getRegistri(){
        return service.recuperaTutti();
     }
-
+    // GET /api/registroOre/5 (Path Variable)
    @GetMapping("/{id}")
    public ResponseEntity<RegistroOre> getRegistroOreById(@RequestParam long id){
       Optional<RegistroOre> registro= service.trovaPerId(id);
@@ -34,8 +34,8 @@ public class RegistroOreController {
        }
        return ResponseEntity.notFound().build(); // Risponde 404!
    }
-
-    @GetMapping("/{idCantiere}")
+    // GET /api/registroOre/cantiere/1 (Path distinto, nessun conflitto)
+    @GetMapping("/cantiere/{idCantiere}")
     public List<RegistroOre> getRegistroOreById(@RequestParam Long id){
        return service.trovaPeridCantiere(id);
     }
