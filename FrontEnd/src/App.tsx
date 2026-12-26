@@ -1,4 +1,7 @@
-import type { RuoloUtente, Cantiere, RegistroOre } from './types';
+import { useState, useEffect } from 'react';
+import type { Cantiere, RegistroOre, UtenteLoggato } from './types';
+
+import LoginForm from './components/LoginForm';
 import Navbar from './components/Navbar';
 import DashboardStats from './components/DashboardStats';
 import BudgetBar from './components/BudgetBar';
@@ -7,179 +10,374 @@ import OreForm from './components/OreForm';
 import CantiereList from './components/CantiereList';
 import BarraFiltri from './components/BarraFiltri';
 import StoricoOreRecenti from './components/StoricoOreRecenti';
-import { useState, useEffect } from 'react';
+
+// Tipo locale riutilizzabile per gli stati ammessi di un cantiere
+type StatoCantiere = 'IN_CORSO' | 'IN_RITARDO' | 'COMPLETATO';
+
+// Costanti API centralizzate
+// ATTENZIONE: verifica che in RegistroOreController.java il @RequestMapping sia "/api/ore"
+// (se usi "/api/registroOre", cambia solo la riga API_ORE qui sotto)
+const API_BASE_URL = 'http://localhost:8080/api';
+const API_AUTH = `${API_BASE_URL}/auth`;
+const API_CANTIERI = `${API_BASE_URL}/cantieri`;
+const API_ORE = `${API_BASE_URL}/ore`;
+
 function App() {
-  const [ruolo, setRuolo] = useState<RuoloUtente>('CEO');
-  //funzione per il controllo del cantiere per il cambio stato
-  function modificaSingoloCantiere(
-    idDaTrovare: number,
-    nuovoStato: 'IN_CORSO' | 'IN_RITARDO' | 'COMPLETATO',
-    c: Cantiere
-  ) {
-    if (c.id === idDaTrovare) {
-      return { ...c, stato: nuovoStato };
-    }
-    return c;
-  }
-  // --- STATI PRINCIPALI (I Dati) ---
+  // --- STATO AUTENTICAZIONE ---
+  const [utente, setUtente] = useState<UtenteLoggato | null>(null);
+  const [controlloSessione, setControlloSessione] = useState<boolean>(true);
+  // Derivato direttamente dall'utente autenticato (null se non loggato)
+  const ruolo = utente?.ruolo ?? null;
+
+  // --- STATI PRINCIPALI (dati provenienti dal DB H2 via Spring Boot) ---
   const [cantieri, setCantieri] = useState<Cantiere[]>([]);
+  const [oreLavorate, setOreLavorate] = useState<RegistroOre[]>([]);
 
-  const [oreLavorate, setOreLavorate] = useState<RegistroOre[]>([
-    { id: 101, cantiereId: 1, operaio: 'Luca Bianchi (Muratore)', ore: 40, data: '2026-11-18' },
-  ]);
+  // --- STATI DI SUPPORTO UI ---
+  const [caricamento, setCaricamento] = useState<boolean>(false);
+  const [erroreServer, setErroreServer] = useState<string>('');
 
-  // --- STATI DI RICERCA E FILTRO ---
-  const [testoRicerca, setTestoRicerca] = useState('');
-  const [filtroStato, setFiltroStato] = useState('TUTTI');
-  //--- FUNZIONI OPERATIVE (CRUD) ---
+  // --- STATI DI RICERCA E FILTRO (Lifting State Up) ---
+  // BarraFiltri li aggiorna -> App filtra -> CantiereList visualizza
+  const [testoRicerca, setTestoRicerca] = useState<string>('');
+  const [filtroStato, setFiltroStato] = useState<string>('TUTTI');
+
+  // --- 1° EFFECT: CONTROLLO SESSIONE ALL'AVVIO ---
+  useEffect(() => {
+    let attivo = true;
+
+    fetch(`${API_AUTH}/me`, { credentials: 'include' })
+      .then((response) => {
+        if (response.status === 200) {
+          return response.json() as Promise<UtenteLoggato>;
+        }
+        return null; // 204 No Content: nessun utente loggato
+      })
+      .then((u) => {
+        if (attivo) setUtente(u);
+      })
+      .catch((err) => {
+        console.error('Errore verifica sessione:', err);
+      })
+      .finally(() => {
+        if (attivo) setControlloSessione(false);
+      });
+
+    return () => {
+      attivo = false;
+    };
+  }, []);
+
+  // --- 2° EFFECT: CARICAMENTO DATI SOLO DOPO IL LOGIN ---
+  useEffect(() => {
+    if (!utente) {
+      setCantieri([]);
+      setOreLavorate([]);
+      setErroreServer('');
+      setCaricamento(false);
+      return;
+    }
+
+    let attivo = true;
+    setCaricamento(true);
+
+    const caricaCantieri = fetch(API_CANTIERI, { credentials: 'include' }).then((response) => {
+      if (!response.ok) {
+        throw new Error(`Errore caricamento cantieri (HTTP ${response.status})`);
+      }
+      return response.json() as Promise<Cantiere[]>;
+    });
+
+    const caricaOre = fetch(API_ORE, { credentials: 'include' }).then((response) => {
+      if (!response.ok) {
+        throw new Error(`Errore caricamento ore (HTTP ${response.status})`);
+      }
+      return response.json() as Promise<RegistroOre[]>;
+    });
+
+    Promise.all([caricaCantieri, caricaOre])
+      .then(([datiCantieri, datiOre]) => {
+        if (!attivo) return;
+        setCantieri(datiCantieri);
+        setOreLavorate(datiOre);
+        setErroreServer('');
+      })
+      .catch((errore: unknown) => {
+        if (!attivo) return;
+        console.error('Errore durante il caricamento iniziale:', errore);
+        setErroreServer(
+          'Impossibile caricare i dati dal server (controlla che Spring Boot sia avviato su localhost:8080 e che la route /api/ore corrisponda).'
+        );
+      })
+      .finally(() => {
+        if (attivo) setCaricamento(false);
+      });
+
+    return () => {
+      attivo = false;
+    };
+  }, [utente]);
+
+  // --- LOGOUT ---
+  const gestisciLogout = () => {
+    fetch(`${API_AUTH}/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    }).finally(() => {
+      setUtente(null);
+      setTestoRicerca('');
+      setFiltroStato('TUTTI');
+    });
+  };
+
+  // --- OPERAZIONI CRUD VERSO IL BACKEND ---
+
+  // 1. CREA CANTIERE (POST /api/cantieri -> @RequestBody)
   const aggiungiCantiere = (nome: string, indirizzo: string, budgetOre: number) => {
-    // Prepariamo il "pacco" da spedire (senza ID, ci pensa il database!)
-    const nuovoCantiere = { nome, indirizzo, stato: 'IN_CORSO', budgetOre };
+    setErroreServer('');
 
-    fetch("http://localhost:8080/api/cantieri", {
-      method: "POST", // Stiamo INVIANDO dati
+    const nuovoCantiere = {
+      nome,
+      indirizzo,
+      stato: 'IN_CORSO' as StatoCantiere,
+      budgetOre,
+    };
+
+    fetch(API_CANTIERI, {
+      method: 'POST',
+      credentials: 'include', // Indispensabile per inviare il cookie JSESSIONID
       headers: {
-        "Content-Type": "application/json", // Diciamo a Spring che gli mandiamo un JSON
+        'Content-Type': 'application/json',
       },
-      body: JSON.stringify(nuovoCantiere), // Trasformiamo l'oggetto JS in testo JSON
-    })
-      .then((response) => response.json())
-      .then((cantiereSalvatoDalDb) => {
-        // Il server ci risponde con il cantiere salvato (che ora ha un VERO ID numerico)
-        // Lo aggiungiamo alla lista di React per farlo apparire a schermo
-        setCantieri([...cantieri, cantiereSalvatoDalDb]);
-      })
-      .catch((errore) => console.error("Errore nel salvataggio:", errore));
-  };
-
-  const aggiungiOre = (cantiereId: number, operaio: string, ore: number, data: string) => {
-
-    const lavoro={cantiereId,operaio,ore,data};
-    fetch('http://localhost:8080/api/registroOre',{
-      method: "POST", // Stiamo INVIANDO dati
-      headers: {
-        "Content-Type": "application/json", // Diciamo a Spring che gli mandiamo un JSON
-      },
-      body: JSON.stringify(lavoro), // Trasformiamo l'oggetto JS in testo JSON
-    })
-        .then((response)=>response.json())
-        .then((registroSalvatoDB)=>{
-          setOreLavorate([...oreLavorate, registroSalvatoDB]);
-        })
-
-        .catch((errore) => console.error("Errore nel salvataggio:", errore))
-
-  };
-
-  const eliminaCantiere = (id: number) => {
-    fetch(`http://localhost:8080/api/cantieri/${id}`, {
-      method: "DELETE",
+      body: JSON.stringify(nuovoCantiere),
     })
       .then((response) => {
-        if (response.status === 404) {
-          alert("Errore 404: Cantiere non trovato sul server!");
-          return;
-        }
-        if (response.ok) {
-          setCantieri((attuali) => attuali.filter((c) => c.id !== id));
-          setOreLavorate((attuali) => attuali.filter((o) => o.cantiereId !== id));
-        }
-      })
-      .catch((errore) => console.error("Errore durante l'eliminazione:", errore));
-  };
-
-  const cambiaStato = (id: number, nuovoStato: 'IN_CORSO' | 'IN_RITARDO' | 'COMPLETATO') => {
-    fetch(`http://localhost:8080/api/cantieri/${id}/stato?stato=${nuovoStato}`, {
-      method: "PUT",
-    })
-      .then((response) => {
-        if (response.status === 404) {
-          alert("Errore 404: Cantiere non trovato sul server!");
+        if (response.status === 401) {
+          setErroreServer('Non autorizzato (401): solo il CEO può creare nuovi cantieri.');
           return null;
         }
-        return response.json();
+        if (!response.ok) {
+          setErroreServer(`Errore nel salvataggio del cantiere (HTTP ${response.status}).`);
+          return null;
+        }
+        return response.json() as Promise<Cantiere>;
       })
-      .then((cantiereAggiornato) => {
+      .then((cantiereSalvatoDalDb: Cantiere | null) => {
+        if (cantiereSalvatoDalDb) {
+          setCantieri((attuali) => [...attuali, cantiereSalvatoDalDb]);
+        }
+      })
+      .catch((errore: unknown) => {
+        console.error('Errore di rete nel salvataggio del cantiere:', errore);
+        setErroreServer('Errore di connessione al server durante la creazione del cantiere.');
+      });
+  };
+
+  // 2. REGISTRA ORE LAVORATE (POST /api/ore -> @RequestBody)
+  const aggiungiOre = (cantiereId: number, operaio: string, ore: number, data: string) => {
+    setErroreServer('');
+
+    const nuovoRegistro = { cantiereId, operaio, ore, data };
+
+    fetch(API_ORE, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(nuovoRegistro),
+    })
+      .then((response) => {
+        if (response.status === 401) {
+          setErroreServer('Non autorizzato (401): solo un Operaio può registrare ore.');
+          return null;
+        }
+        if (response.status === 404) {
+          setErroreServer('Errore 404: il cantiere selezionato non esiste più sul server.');
+          return null;
+        }
+        if (response.status === 400) {
+          setErroreServer('Impossibile registrare ore: il cantiere è completato o i dati non sono validi.');
+          return null;
+        }
+        if (!response.ok) {
+          setErroreServer(`Errore nel salvataggio delle ore (HTTP ${response.status}).`);
+          return null;
+        }
+        return response.json() as Promise<RegistroOre>;
+      })
+      .then((registroSalvato: RegistroOre | null) => {
+        if (registroSalvato) {
+          setOreLavorate((attuali) => [...attuali, registroSalvato]);
+        }
+      })
+      .catch((errore: unknown) => {
+        console.error('Errore di rete nel salvataggio ore:', errore);
+        setErroreServer('Errore di connessione al server durante la registrazione delle ore.');
+      });
+  };
+
+  // 3. ELIMINA CANTIERE (DELETE /api/cantieri/{id} -> @PathVariable)
+  const eliminaCantiere = (id: number) => {
+    setErroreServer('');
+
+    fetch(`${API_CANTIERI}/${id}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+      .then((response) => {
+        if (response.status === 404) {
+          setErroreServer('Errore 404: cantiere non trovato sul server.');
+          return;
+        }
+        if (response.status === 401) {
+          setErroreServer('Non autorizzato (401): solo il CEO può eliminare un cantiere.');
+          return;
+        }
+        if (!response.ok) {
+          setErroreServer(`Errore durante l'eliminazione del cantiere (HTTP ${response.status}).`);
+          return;
+        }
+        setCantieri((attuali) => attuali.filter((c) => c.id !== id));
+        setOreLavorate((attuali) => attuali.filter((o) => o.cantiereId !== id));
+      })
+      .catch((errore: unknown) => {
+        console.error("Errore di rete durante l'eliminazione:", errore);
+        setErroreServer("Errore di connessione al server durante l'eliminazione del cantiere.");
+      });
+  };
+
+  // 4. CAMBIA STATO CANTIERE (PUT /api/cantieri/{id}/stato?stato=... -> @PathVariable + @RequestParam)
+  const cambiaStato = (id: number, nuovoStato: StatoCantiere) => {
+    setErroreServer('');
+
+    fetch(`${API_CANTIERI}/${id}/stato?stato=${encodeURIComponent(nuovoStato)}`, {
+      method: 'PUT',
+      credentials: 'include',
+    })
+      .then((response) => {
+        if (response.status === 404) {
+          setErroreServer('Errore 404: cantiere non trovato sul server.');
+          return null;
+        }
+        if (response.status === 401) {
+          setErroreServer('Non autorizzato (401): solo il Capo Cantiere può cambiare lo stato.');
+          return null;
+        }
+        if (!response.ok) {
+          setErroreServer(`Errore durante il cambio di stato (HTTP ${response.status}).`);
+          return null;
+        }
+        return response.json() as Promise<Cantiere>;
+      })
+      .then((cantiereAggiornato: Cantiere | null) => {
         if (cantiereAggiornato) {
           setCantieri((attuali) =>
             attuali.map((c) => (c.id === id ? cantiereAggiornato : c))
           );
         }
       })
-      .catch((errore) => console.error("Errore nel cambio stato:", errore));
+      .catch((errore: unknown) => {
+        console.error('Errore di rete nel cambio stato:', errore);
+        setErroreServer('Errore di connessione al server durante il cambio di stato.');
+      });
   };
-  // --- CARICAMENTO DATI DAL BACKEND ---
-  useEffect(() => {
-    fetch("http://localhost:8080/api/cantieri")
-      .then((response) => response.json())
-      .then((dati) => {
-        setCantieri(dati); // Mettiamo i dati veri nello stato di React
-      })
-      .catch((errore) => console.error("Errore di connessione:", errore));
-  }, []); // L'array vuoto [] significa: "Fallo solo una volta all'avvio dell'app"
 
-  useEffect(() => {
-    fetch("http://localhost:8080/api/registroOre")
-        .then((response) => response.json())
-        .then((dati) => {
-          setOreLavorate(dati); // Mettiamo i dati veri nello stato di React
-        })
-        .catch((errore) => console.error("Errore di connessione:", errore));
-  }, []);
-
-
-  // --- DERIVAZIONE DEI DATI: Filtriamo i cantieri prima di passarli alla lista ---
+  // --- STATO DERIVATO: FILTRO CANTIERI ---
   const cantieriFiltrati = cantieri.filter((cantiere) => {
-    const nomeSoddisfaRicerca = cantiere.nome.toLowerCase().includes(testoRicerca.toLowerCase());
-    const statoSoddisfaRicerca = filtroStato === 'TUTTI' || cantiere.stato === filtroStato;
+    const nomeSoddisfaRicerca = cantiere.nome
+      .toLowerCase()
+      .includes(testoRicerca.toLowerCase());
+    const statoSoddisfaRicerca =
+      filtroStato === 'TUTTI' || cantiere.stato === filtroStato;
     return nomeSoddisfaRicerca && statoSoddisfaRicerca;
   });
 
+  // --- RETURN CONDIZIONALI (vanno SEMPRE dopo tutti gli hook e prima della dashboard) ---
+  if (controlloSessione) {
+    return (
+      <div className="bg-light min-vh-100 d-flex align-items-center justify-content-center">
+        <div className="text-muted fw-semibold">Verifica sessione in corso...</div>
+      </div>
+    );
+  }
+
+  if (!utente || !ruolo) {
+    return <LoginForm onLoginSuccess={setUtente} />;
+  }
+
+  // --- INTERFACCIA GRAFICA PRINCIPALE ---
   return (
     <div className="bg-light min-vh-100 pb-5">
-      <Navbar ruolo={ruolo} onCambiaRuolo={setRuolo} />
+      <Navbar utente={utente} onLogout={gestisciLogout} />
 
       <div className="container mt-4">
+        {erroreServer && (
+          <div
+            className="alert alert-danger d-flex justify-content-between align-items-center shadow-sm mb-4"
+            role="alert"
+          >
+            <span>⚠️ {erroreServer}</span>
+            <button
+              type="button"
+              className="btn-close"
+              aria-label="Chiudi avviso"
+              onClick={() => setErroreServer('')}
+            />
+          </div>
+        )}
+
         <DashboardStats cantieri={cantieri} oreLavorate={oreLavorate} />
         <BudgetBar cantieri={cantieri} oreLavorate={oreLavorate} />
 
         <div className="row">
-          {/* Colonna Sinistra (Form e Storico) */}
+          {/* Colonna Sinistra: form operativi in base al ruolo + storico */}
           <div className="col-lg-4">
-            
-            {/* 1. Moduli operativi in base al ruolo */}
-            {ruolo === 'CEO' && <CantiereForm onAggiungiCantiere={aggiungiCantiere} />} ()
-            {ruolo === 'OPERAIO' && <OreForm cantieri={cantieri} onAggiungiOre={aggiungiOre} oreLavorate={oreLavorate} />}
+            {ruolo === 'CEO' && (
+              <CantiereForm onAggiungiCantiere={aggiungiCantiere} />
+            )}
+
+            {/* Se in OreForm.tsx non hai aggiunto la prop oreLavorate, rimuovila qui sotto */}
+            {ruolo === 'OPERAIO' && (
+              <OreForm
+                cantieri={cantieri}
+                onAggiungiOre={aggiungiOre}
+                oreLavorate={oreLavorate}
+              />
+            )}
+
             {ruolo === 'CAPO_CANTIERE' && (
               <div className="alert alert-info shadow-sm mb-4">
-                🦺 <strong>Pannello Capo Cantiere:</strong> Usa i controlli a destra per gestire l'avanzamento lavori.
+                🦺 <strong>Pannello Capo Cantiere:</strong> Usa i controlli a destra
+                per gestire l'avanzamento lavori.
               </div>
             )}
 
-            {/* 2. L'Audit Log visibile a tutti */}
             <StoricoOreRecenti oreLavorate={oreLavorate} cantieri={cantieri} />
           </div>
 
-          {/* Colonna Destra (Ricerca e Lista) */}
+          {/* Colonna Destra: barra filtri + lista cantieri filtrati */}
           <div className="col-lg-8">
-            
-            {/* Barra dei filtri */}
-            <BarraFiltri 
-              testoRicerca={testoRicerca} 
-              onCambiaTesto={setTestoRicerca} 
-              filtroStato={filtroStato} 
-              onCambiaFiltroStato={setFiltroStato} 
+            <BarraFiltri
+              testoRicerca={testoRicerca}
+              onCambiaTesto={setTestoRicerca}
+              filtroStato={filtroStato}
+              onCambiaFiltroStato={setFiltroStato}
             />
 
-            {/* Lista Cantieri (Riceve i dati FILTRATI, non quelli originali!) */}
-            <CantiereList 
-              cantieri={cantieriFiltrati} 
-              oreLavorate={oreLavorate} 
-              ruolo={ruolo}
-              onElimina={eliminaCantiere}
-              onCambiaStato={cambiaStato}
-            />
-
+            {caricamento ? (
+              <div className="alert alert-light text-center shadow-sm border">
+                Caricamento dati dal server in corso...
+              </div>
+            ) : (
+              <CantiereList
+                cantieri={cantieriFiltrati}
+                oreLavorate={oreLavorate}
+                ruolo={ruolo}
+                onElimina={eliminaCantiere}
+                onCambiaStato={cambiaStato}
+              />
+            )}
           </div>
         </div>
       </div>

@@ -18,3 +18,10 @@ export type RegistroOre = {
   ore: number;           // Es. 8
   data: string;          // Es. "2026-11-19"
 };
+
+export type UtenteLoggato = {
+  id: number;
+  username: string;
+  nomeCompleto: string;
+  ruolo: RuoloUtente;
+};

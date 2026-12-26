@@ -41,9 +41,20 @@ public class RegistroOreService {
         if (cantiereId == null) {
             throw new IllegalArgumentException("cantiereId è obbligatorio");
         }
+        if (nuovoRegistro.getOperaio() == null || nuovoRegistro.getOperaio().trim().isEmpty()) {
+            throw new IllegalArgumentException("Il nome dell'operaio è obbligatorio");
+        }
+        if (nuovoRegistro.getOre() <= 0 || nuovoRegistro.getOre() > 24) {
+            throw new IllegalArgumentException("Le ore devono essere comprese tra 1 e 24");
+        }
 
         Cantiere cantiere = cantiereRepository.findById(cantiereId)
                 .orElseThrow(() -> new EntityNotFoundException("Cantiere non trovato: " + cantiereId));
+
+        if ("COMPLETATO".equals(cantiere.getStato())) {
+            throw new IllegalArgumentException("Impossibile registrare ore su un cantiere completato");
+        }
+
         nuovoRegistro.setCantiere(cantiere);
         return repository.save(nuovoRegistro);
     }
