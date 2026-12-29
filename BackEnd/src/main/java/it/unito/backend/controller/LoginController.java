@@ -47,12 +47,12 @@ public class LoginController {
     // GET /api/auth/me (verifica se esiste già una sessione attiva)
     @GetMapping("/me")
     public ResponseEntity<Utente> getUtenteCorrente(HttpSession session) {
-        Object idObj = session.getAttribute("utenteId");
-        if (!(idObj instanceof Long utenteId)) {
+        Long userId = (Long) session.getAttribute("utenteId");
+        if (userId == null) {
             return ResponseEntity.noContent().build();
         }
 
-        Optional<Utente> utente = utenteService.trovaPerId(utenteId);
+        Optional<Utente> utente = utenteService.trovaPerId(userId);
         if (utente.isEmpty()) {
             // Succede se il server è stato riavviato ma il browser ha tenuto il vecchio cookie
             session.invalidate();

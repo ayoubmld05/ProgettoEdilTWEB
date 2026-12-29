@@ -1,11 +1,7 @@
 package it.unito.backend.controller;
 
-import it.unito.backend.config.AuthHelper;
 import it.unito.backend.model.Cantiere;
-import it.unito.backend.model.RuoloUtente;
 import it.unito.backend.service.CantiereService;
-import jakarta.servlet.http.HttpSession;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,11 +21,7 @@ public class CantiereController {
     // ROUTE 1: GET /api/cantieri oppure GET /api/cantieri?stato=IN_RITARDO (Query String)
     @GetMapping
     public ResponseEntity<List<Cantiere>> getCantieri(
-            @RequestParam(required = false) String stato,
-            HttpSession session) {
-        if (!AuthHelper.isAutenticato(session)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+            @RequestParam(required = false) String stato) {
         if (stato != null && !stato.isEmpty()) {
             return ResponseEntity.ok(service.recuperaPerStato(stato));
         }
@@ -38,10 +30,7 @@ public class CantiereController {
 
     // ROUTE 2: GET /api/cantieri/{id} (Path Variable + 404)
     @GetMapping("/{id}")
-    public ResponseEntity<Cantiere> getCantiereById(@PathVariable Long id, HttpSession session) {
-        if (!AuthHelper.isAutenticato(session)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+    public ResponseEntity<Cantiere> getCantiereById(@PathVariable Long id) {
         Optional<Cantiere> cantiere = service.trovaPerId(id);
         if (cantiere.isPresent()) {
             return ResponseEntity.ok(cantiere.get());
@@ -51,12 +40,7 @@ public class CantiereController {
 
     // ROUTE 3: POST /api/cantieri (Request Body - solo CEO)
     @PostMapping
-    public ResponseEntity<Cantiere> creaCantiere(
-            @RequestBody Cantiere nuovoCantiere,
-            HttpSession session) {
-        if (!AuthHelper.haRuolo(session, RuoloUtente.CEO)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+    public ResponseEntity<Cantiere> creaCantiere(@RequestBody Cantiere nuovoCantiere) {
         return ResponseEntity.ok(service.salvaCantiere(nuovoCantiere));
     }
 
@@ -64,12 +48,7 @@ public class CantiereController {
     @PutMapping("/{id}/stato")
     public ResponseEntity<Cantiere> aggiornaStato(
             @PathVariable Long id,
-            @RequestParam String stato,
-            HttpSession session) {
-        // Controllo PRIMA di toccare il database!
-        if (!AuthHelper.haRuolo(session, RuoloUtente.CAPO_CANTIERE)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+            @RequestParam String stato) {
         Optional<Cantiere> aggiornato = service.aggiornaStato(id, stato);
         if (aggiornato.isPresent()) {
             return ResponseEntity.ok(aggiornato.get());
@@ -79,11 +58,7 @@ public class CantiereController {
 
     // ROUTE 5: DELETE /api/cantieri/{id} (solo CEO)
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminaCantiere(@PathVariable Long id, HttpSession session) {
-        // Controllo PRIMA di cancellare dal database!
-        if (!AuthHelper.haRuolo(session, RuoloUtente.CEO)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+    public ResponseEntity<Void> eliminaCantiere(@PathVariable Long id) {
         boolean eliminato = service.eliminaCantiere(id);
         if (eliminato) {
             return ResponseEntity.noContent().build(); // 204 No Content
