@@ -71,12 +71,6 @@ public class RegistroOreService {
         return this.repository.findAllByOperaio(operaio);
     }
 
-    @PostConstruct
-    public void init() {
-        Cantiere c = cantiereRepository.findByNome("OFA");
-        if (c != null) {
-            salvaRegistroOre(new RegistroOre(c.getId(), "Fede", 8, new Date()));
-        }
-    }
+
 
 }

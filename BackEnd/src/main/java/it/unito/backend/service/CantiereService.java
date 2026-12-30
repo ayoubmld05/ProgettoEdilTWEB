@@ -54,9 +54,5 @@ public class CantiereService {
     }
 
 
-    @PostConstruct
-    public void init(){
-        this.repository.save(new Cantiere("OFA","Dipartimento di informatica",
-                "da fare",1000));
-    }
+
 }

@@ -36,10 +36,14 @@ public class LoginFilter implements Filter {
 
         //ottiene la sessione attuale senza crearne una
         HttpSession session = request.getSession(false);
+        if(session == null){
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
         Long userId = (Long) session.getAttribute("utenteId");
         RuoloUtente ruolo = (RuoloUtente) session.getAttribute("ruolo");
 
-        if (userId == null || ruolo == null || session == null) {
+        if (userId == null || ruolo == null ) {
             //usiamo unauthorized accessi allo user non concessi (login)
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             return;

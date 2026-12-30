@@ -31,8 +31,8 @@ export default function OreForm({ cantieri, onAggiungiOre, oreLavorate }: OreFor
     }
 
     const oreNumeriche = Number(ore);
-    if (isNaN(oreNumeriche) || oreNumeriche <= 0 || oreNumeriche > 24) {
-      setErrore('Inserisci un numero di ore valido (tra 1 e 24).');
+    if (isNaN(oreNumeriche) || oreNumeriche <= 0 || oreNumeriche > 8) {
+      setErrore('Inserisci un numero di ore valido (tra 1 e 8).');
       return;
     }
     //idScelto corrisponde all'id del DB, non alla posizione dell'indice in cantieri, dobbiamo trovare l'oggetto preciso
