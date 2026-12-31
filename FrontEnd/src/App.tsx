@@ -1,5 +1,12 @@
 import { useState, useEffect } from 'react';
-import type { Cantiere, RegistroOre, UtenteLoggato } from './types';
+import type {
+  Cantiere,
+  Fornitore,
+  Materiale,
+  NuovoOrdineMateriale,
+  RegistroOre,
+  UtenteLoggato
+} from './types';
 
 import LoginForm from './components/LoginForm';
 import Navbar from './components/Navbar';
@@ -10,6 +17,7 @@ import OreForm from './components/OreForm';
 import CantiereList from './components/CantiereList';
 import BarraFiltri from './components/BarraFiltri';
 import StoricoOreRecenti from './components/StoricoOreRecenti';
+import OrdineMaterialeForm from './components/OrdineMaterialeForm';
 
 // Tipo locale riutilizzabile per gli stati ammessi di un cantiere
 type StatoCantiere = 'IN_CORSO' | 'IN_RITARDO' | 'COMPLETATO';
@@ -21,6 +29,10 @@ const API_BASE_URL = 'http://localhost:8080/api';
 const API_AUTH = `${API_BASE_URL}/auth`;
 const API_CANTIERI = `${API_BASE_URL}/cantieri`;
 const API_ORE = `${API_BASE_URL}/ore`;
+const API_MATERIALI= `${API_BASE_URL}/materiali`;
+const API_FORNITORI= `${API_BASE_URL}/fornitori`;
+const API_ORDINI= `${API_BASE_URL}/ordini-materiale`
+
 
 function App() {
   // --- STATO AUTENTICAZIONE ---
@@ -32,6 +44,9 @@ function App() {
   // --- STATI PRINCIPALI (dati provenienti dal DB H2 via Spring Boot) ---
   const [cantieri, setCantieri] = useState<Cantiere[]>([]);
   const [oreLavorate, setOreLavorate] = useState<RegistroOre[]>([]);
+  const [fornitori,setFornitori]=useState<Fornitore[]>([]);
+  const [materiali,setMateriali]=useState<Materiale[]>([]);
+  const [,setOrdini]=useState<NuovoOrdineMateriale[]>([]);
 
   // --- STATI DI SUPPORTO UI ---
   const [caricamento, setCaricamento] = useState<boolean>(false);
@@ -63,6 +78,9 @@ function App() {
         if (attivo) setControlloSessione(false);
       });
 
+    //funzione di cleanup, se una fetch è lenta e lo user cambia pagina, dunque il componente attuale viene smontato,
+    //attivo fa si che il componente quando finalmente finisce le fetch non carica certi componenti o fa variazioni di stato
+    // poichè si è passato ad un altro componente e non interessa più i risultati della fetch
     return () => {
       attivo = false;
     };
@@ -81,37 +99,67 @@ function App() {
     let attivo = true;
     setCaricamento(true);
 
-    const caricaCantieri = fetch(API_CANTIERI, { credentials: 'include' }).then((response) => {
-      if (!response.ok) {
-        throw new Error(`Errore caricamento cantieri (HTTP ${response.status})`);
-      }
-      return response.json() as Promise<Cantiere[]>;
-    });
+    const caricaDati = async () => {
+      try {
+        const [datiCantieri, datiOre] = await Promise.all([
+          fetch(API_CANTIERI, { credentials: 'include' }).then((response) => {
+            if (!response.ok) {
+              throw new Error(`Errore caricamento cantieri (HTTP ${response.status})`);
+            }
+            return response.json() as Promise<Cantiere[]>;
+          }),
+          fetch(API_ORE, { credentials: 'include' }).then((response) => {
+            if (!response.ok) {
+              throw new Error(`Errore caricamento ore (HTTP ${response.status})`);
+            }
+            return response.json() as Promise<RegistroOre[]>;
+          }),
+        ]);
 
-    const caricaOre = fetch(API_ORE, { credentials: 'include' }).then((response) => {
-      if (!response.ok) {
-        throw new Error(`Errore caricamento ore (HTTP ${response.status})`);
-      }
-      return response.json() as Promise<RegistroOre[]>;
-    });
-
-    Promise.all([caricaCantieri, caricaOre])
-      .then(([datiCantieri, datiOre]) => {
         if (!attivo) return;
         setCantieri(datiCantieri);
         setOreLavorate(datiOre);
         setErroreServer('');
-      })
-      .catch((errore: unknown) => {
+
+        if (ruolo === 'CAPO_CANTIERE') {
+          const [datiMateriali, datiFornitori, datiOrdini] = await Promise.all([
+            fetch(API_MATERIALI, { credentials: 'include' }).then((response) => {
+              if (!response.ok) {
+                throw new Error(`Errore caricamento materiali (HTTP ${response.status})`);
+              }
+              return response.json() as Promise<Materiale[]>;
+            }),
+            fetch(API_FORNITORI, { credentials: 'include' }).then((response) => {
+              if (!response.ok) {
+                throw new Error(`Errore caricamento fornitori (HTTP ${response.status})`);
+              }
+              return response.json() as Promise<Fornitore[]>;
+            }),
+            fetch(API_ORDINI, { credentials: 'include' }).then((response) => {
+              if (!response.ok) {
+                throw new Error(`Errore caricamento ordini (HTTP ${response.status})`);
+              }
+              return response.json() as Promise<NuovoOrdineMateriale[]>;
+            }),
+          ]);
+
+          if (!attivo) return;
+          setFornitori(datiFornitori);
+          setMateriali(datiMateriali);
+          setOrdini(datiOrdini);
+        }
+      } catch (errore: unknown) {
         if (!attivo) return;
         console.error('Errore durante il caricamento iniziale:', errore);
         setErroreServer(
-          'Impossibile caricare i dati dal server (controlla che Spring Boot sia avviato su localhost:8080 e che la route /api/ore corrisponda).'
+          'Impossibile caricare i dati dal server (controlla che Spring Boot sia avviato su localhost:8080 e che le API richieste siano disponibili).'
         );
-      })
-      .finally(() => {
+      } finally {
         if (attivo) setCaricamento(false);
-      });
+      }
+    };
+
+    void caricaDati();
 
     return () => {
       attivo = false;
@@ -215,6 +263,58 @@ function App() {
         console.error('Errore di rete nel salvataggio ore:', errore);
         setErroreServer('Errore di connessione al server durante la registrazione delle ore.');
       });
+  };
+
+  const creaOrdine = (ordine: NuovoOrdineMateriale) => {
+
+    setErroreServer('');
+    const nuovoOrdine=ordine;
+    fetch(API_ORDINI,{
+      method: "POST",
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(nuovoOrdine),
+    })
+        .then((response)=>{
+          if (response.status === 401) {
+            setErroreServer('Non autorizzato (401): solo un CapoCantiere può registrare Ordini.');
+            return null;
+          }
+          if (response.status === 400) {
+            return response.text().then((dettaglio) => {
+              setErroreServer(dettaglio || 'Impossibile creare l’ordine: dati non validi.');
+              return null;
+            });
+          }
+          if (response.status === 404) {
+            return response.text().then((dettaglio) => {
+              setErroreServer(dettaglio || 'Cantiere, fornitore o materiale non trovato.');
+              return null;
+            });
+          }
+          if (response.status === 403) {
+            setErroreServer('Non autorizzato (403): il ruolo corrente non può creare ordini.');
+            return null;
+          }
+          if (!response.ok) {
+            setErroreServer(`Errore nel salvataggio dell'ordine (HTTP ${response.status}).`);
+            return null;
+          }
+          return response.json() as Promise<NuovoOrdineMateriale>;
+        })
+        .then((nuovoOrdine: NuovoOrdineMateriale|null)=>{
+
+          if(nuovoOrdine){
+            setOrdini((ordini) => [...ordini, nuovoOrdine])
+          }
+
+        })
+        .catch((errore:unknown)=>{
+          console.error('Errore di rete nel salvataggio ordine:', errore);
+          setErroreServer('Errore di connessione al server durante la registrazione del ordine.');
+        });
   };
 
   // 3. ELIMINA CANTIERE (DELETE /api/cantieri/{id} -> @PathVariable)
@@ -347,10 +447,18 @@ function App() {
             )}
 
             {ruolo === 'CAPO_CANTIERE' && (
-              <div className="alert alert-info shadow-sm mb-4">
-                🦺 <strong>Pannello Capo Cantiere:</strong> Usa i controlli a destra
-                per gestire l'avanzamento lavori.
-              </div>
+              <>
+                <OrdineMaterialeForm
+                  cantieri={cantieri}
+                  fornitori={fornitori}
+                  materiali={materiali}
+                  onCreaOrdine={creaOrdine}
+                />
+                <div className="alert alert-info shadow-sm mb-4">
+                  🦺 <strong>Pannello Capo Cantiere:</strong> Usa i controlli a destra
+                  per gestire l'avanzamento lavori.
+                </div>
+              </>
             )}
 
             <StoricoOreRecenti oreLavorate={oreLavorate} cantieri={cantieri} />

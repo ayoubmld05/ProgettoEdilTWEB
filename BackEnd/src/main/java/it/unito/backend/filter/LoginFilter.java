@@ -88,6 +88,18 @@ public class LoginFilter implements Filter {
         if ("DELETE".equals(method) && path.matches("/api/ore/[0-9]+")) {
             return Set.of(RuoloUtente.CEO, RuoloUtente.OPERAIO);
         }
+        if ("POST".equals(method) && "/api/ordini-materiale".equals(path)) {
+            return Set.of(RuoloUtente.CAPO_CANTIERE);
+        }
+        if (("PUT".equals(method) || "DELETE".equals(method))
+                && path.matches("/api/ordini-materiale/[0-9]+")) {
+            return Set.of(RuoloUtente.CAPO_CANTIERE);
+        }
+        if (("POST".equals(method) && ("/api/fornitori".equals(path) || "/api/materiali".equals(path)))
+                || (("PUT".equals(method) || "DELETE".equals(method))
+                && (path.matches("/api/fornitori/[0-9]+") || path.matches("/api/materiali/[0-9]+")))) {
+            return Set.of(RuoloUtente.CEO);
+        }
         return Set.of();
     }
 }

@@ -44,8 +44,8 @@ public class RegistroOreService {
         if (nuovoRegistro.getOperaio() == null || nuovoRegistro.getOperaio().trim().isEmpty()) {
             throw new IllegalArgumentException("Il nome dell'operaio è obbligatorio");
         }
-        if (nuovoRegistro.getOre() <= 0 || nuovoRegistro.getOre() > 24) {
-            throw new IllegalArgumentException("Le ore devono essere comprese tra 1 e 24");
+        if (nuovoRegistro.getOre() <= 0 || nuovoRegistro.getOre() > 8) {
+            throw new IllegalArgumentException("Le ore devono essere comprese tra 1 e 8");
         }
 
         Cantiere cantiere = cantiereRepository.findById(cantiereId)

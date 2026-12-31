@@ -19,6 +19,37 @@ export type RegistroOre = {
   data: string;          // Es. "2026-11-19"
 };
 
+export type Fornitore = {
+  id: number;
+  ragioneSociale: string;
+  contatti: string | null;
+  partitaIva: string | null;
+  note: string | null;
+};
+
+export type Materiale = {
+  id: number;
+  nome: string;
+  descrizione: string | null;
+  unitaMisura: string;
+};
+
+export type StatoOrdineMateriale =
+  | 'RICHIESTO'
+  | 'ORDINATO'
+  | 'CONSEGNATO'
+  | 'ANNULLATO';
+
+export type NuovoOrdineMateriale = {
+  cantiere: Cantiere;
+  fornitore: { id: number };
+  materiale: { id: number };
+  quantita: number;
+  prezzoUnitario: number;
+  dataPrevista: string;
+  stato: StatoOrdineMateriale;
+};
+
 export type UtenteLoggato = {
   id: number;
   username: string;
